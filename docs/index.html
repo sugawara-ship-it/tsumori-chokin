@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>つもり貯金</title>
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#34c759">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif;
+  background: #f5f5f7;
+  color: #1d1d1f;
+  max-width: 480px;
+  margin: 0 auto;
+  padding-bottom: 80px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.header {
+  background: linear-gradient(135deg, #34c759, #30d158);
+  color: white;
+  padding: 24px 20px 16px;
+  text-align: center;
+}
+.header h1 { font-size: 18px; font-weight: 600; }
+.total-display {
+  font-size: 40px;
+  font-weight: 700;
+  margin: 8px 0 4px;
+}
+.total-display .yen { font-size: 22px; }
+.month-label { font-size: 13px; opacity: 0.85; }
+
+.goal-bar {
+  background: rgba(255,255,255,0.3);
+  border-radius: 8px;
+  height: 8px;
+  margin: 10px 20px 0;
+  overflow: hidden;
+}
+.goal-fill {
+  background: white;
+  height: 100%;
+  border-radius: 8px;
+  transition: width 0.5s ease;
+}
+.goal-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  opacity: 0.7;
+  margin: 4px 20px 0;
+}
+
+.tabs {
+  display: flex;
+  background: white;
+  border-bottom: 1px solid #e5e5ea;
+  position: sticky;
+  top: 0;
+  z-index: 9;
+}
+.tab {
+  flex: 1;
+  padding: 12px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 500;
+  color: #86868b;
+  border: none;
+  background: none;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+.tab.active {
+  color: #34c759;
+  border-bottom-color: #34c759;
+}
+
+.page { display: none; padding: 16px; }
+.page.active { display: block; }
+
+.category-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.cat-btn {
+  padding: 14px 8px;
+  border: 2px solid #e5e5ea;
+  border-radius: 12px;
+  background: white;
+  font-size: 14px;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s;
+}
+.cat-btn.selected {
+  border-color: #34c759;
+  background: #e8f9ed;
+}
+.cat-btn .icon { font-size: 24px; display: block; margin-bottom: 4px; }
+
+.amount-input-wrap {
+  background: white;
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 12px;
+  text-align: center;
+}
+.amount-input-wrap label {
+  font-size: 13px;
+  color: #86868b;
+  display: block;
+  margin-bottom: 8px;
+}
+.amount-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.amount-input {
+  font-size: 32px;
+  font-weight: 700;
+  text-align: right;
+  border: none;
+  outline: none;
+  width: 160px;
+  background: transparent;
+}
+.amount-row .yen { font-size: 20px; color: #86868b; }
+
+.quick-amounts {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.quick-btn {
+  padding: 8px 16px;
+  border: 1px solid #e5e5ea;
+  border-radius: 20px;
+  background: white;
+  font-size: 14px;
+  cursor: pointer;
+}
+.quick-btn:active { background: #f0f0f0; }
+
+.memo-input {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #e5e5ea;
+  border-radius: 10px;
+  font-size: 14px;
+  margin-bottom: 16px;
+  background: white;
+}
+
+.save-btn {
+  width: 100%;
+  padding: 16px;
+  background: #34c759;
+  color: white;
+  border: none;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.save-btn:disabled { opacity: 0.4; }
+.save-btn:active:not(:disabled) { background: #2db14d; }
+
+.toast {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.8);
+  background: rgba(0,0,0,0.8);
+  color: white;
+  padding: 20px 32px;
+  border-radius: 16px;
+  font-size: 18px;
+  font-weight: 600;
+  opacity: 0;
+  transition: all 0.3s;
+  z-index: 100;
+  pointer-events: none;
+}
+.toast.show {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.loading {
+  text-align: center;
+  padding: 40px;
+  color: #86868b;
+  font-size: 14px;
+}
+.loading::after {
+  content: '';
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #34c759;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.history-item {
+  background: white;
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.history-icon { font-size: 24px; }
+.history-detail { flex: 1; }
+.history-detail .cat { font-size: 14px; font-weight: 500; }
+.history-detail .meta { font-size: 12px; color: #86868b; margin-top: 2px; }
+.history-amount { font-size: 18px; font-weight: 600; color: #34c759; }
+.history-delete {
+  background: none;
+  border: none;
+  color: #ff3b30;
+  font-size: 18px;
+  cursor: pointer;
+  padding: 4px 8px;
+  opacity: 0.5;
+}
+.history-delete:active { opacity: 1; }
+.empty-state {
+  text-align: center;
+  padding: 40px;
+  color: #86868b;
+  font-size: 14px;
+}
+
+.stat-card {
+  background: white;
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.stat-card h3 {
+  font-size: 14px;
+  color: #86868b;
+  margin-bottom: 12px;
+}
+.cat-stat-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid #f5f5f7;
+  font-size: 14px;
+}
+.cat-stat-row:last-child { border: none; }
+.cat-stat-amount { font-weight: 600; }
+
+.month-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 12px;
+}
+.month-nav button {
+  background: none;
+  border: none;
+  font-size: 20px;
+  cursor: pointer;
+  padding: 4px 12px;
+  color: #34c759;
+}
+.month-nav span { font-size: 16px; font-weight: 600; }
+
+canvas { max-height: 200px; }
+
+/* 初期設定画面 */
+.setup-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  padding: 20px;
+}
+.setup-card {
+  background: white;
+  border-radius: 16px;
+  padding: 24px;
+  max-width: 400px;
+  width: 100%;
+}
+.setup-card h2 { font-size: 18px; margin-bottom: 12px; }
+.setup-card p { font-size: 13px; color: #86868b; margin-bottom: 16px; line-height: 1.6; }
+.setup-card input {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #e5e5ea;
+  border-radius: 10px;
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+.setup-card button {
+  width: 100%;
+  padding: 14px;
+  background: #34c759;
+  color: white;
+  border: none;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+</style>
+</head>
+<body>
+
+<!-- 初期設定（API URL未設定時のみ表示） -->
+<div class="setup-overlay" id="setupOverlay" style="display:none">
+  <div class="setup-card">
+    <h2>初期設定</h2>
+    <p>Google Apps ScriptのデプロイURLを入力してください。<br>
+    （例: https://script.google.com/macros/s/xxxxx/exec）</p>
+    <input type="url" id="apiUrlInput" placeholder="GAS デプロイ URL">
+    <button onclick="saveApiUrl()">設定を保存</button>
+  </div>
+</div>
+
+<div class="header">
+  <h1>つもり貯金</h1>
+  <div class="total-display"><span class="yen">&yen;</span><span id="headerTotal">-</span></div>
+  <div class="month-label" id="headerMonth"></div>
+  <div class="goal-bar"><div class="goal-fill" id="goalFill" style="width:0%"></div></div>
+  <div class="goal-labels"><span>&yen;0</span><span>&yen;10,000</span><span>&yen;30,000</span><span>&yen;50,000</span></div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" data-page="input">記録する</button>
+  <button class="tab" data-page="history">履歴</button>
+  <button class="tab" data-page="stats">統計</button>
+</div>
+
+<div id="input" class="page active">
+  <div class="category-grid">
+    <button class="cat-btn" data-cat="食事"><span class="icon">&#127833;</span>食事</button>
+    <button class="cat-btn" data-cat="カフェ"><span class="icon">&#9749;</span>カフェ</button>
+    <button class="cat-btn" data-cat="コンビニ"><span class="icon">&#127978;</span>コンビニ</button>
+    <button class="cat-btn" data-cat="交通"><span class="icon">&#128643;</span>交通</button>
+    <button class="cat-btn" data-cat="買い物"><span class="icon">&#128722;</span>買い物</button>
+    <button class="cat-btn" data-cat="娯楽"><span class="icon">&#127918;</span>娯楽</button>
+  </div>
+
+  <div class="amount-input-wrap">
+    <label>節約した金額</label>
+    <div class="amount-row">
+      <input type="number" id="amountInput" class="amount-input" placeholder="0" inputmode="numeric">
+      <span class="yen">円</span>
+    </div>
+  </div>
+
+  <div class="quick-amounts">
+    <button class="quick-btn" data-amount="100">+100</button>
+    <button class="quick-btn" data-amount="200">+200</button>
+    <button class="quick-btn" data-amount="300">+300</button>
+    <button class="quick-btn" data-amount="500">+500</button>
+    <button class="quick-btn" data-amount="1000">+1,000</button>
+    <button class="quick-btn" data-amount="1500">+1,500</button>
+  </div>
+
+  <input type="text" class="memo-input" id="memoInput" placeholder="メモ（任意）例: ランチ我慢した">
+  <button class="save-btn" id="saveBtn" disabled>貯金する</button>
+</div>
+
+<div id="history" class="page">
+  <div class="month-nav">
+    <button id="prevMonth">&lt;</button>
+    <span id="historyMonth"></span>
+    <button id="nextMonth">&gt;</button>
+  </div>
+  <div id="historyList"></div>
+</div>
+
+<div id="stats" class="page">
+  <div class="month-nav">
+    <button id="prevMonthStats">&lt;</button>
+    <span id="statsMonth"></span>
+    <button id="nextMonthStats">&gt;</button>
+  </div>
+  <div class="stat-card">
+    <h3>カテゴリ別</h3>
+    <div id="catStats"></div>
+  </div>
+  <div class="stat-card">
+    <h3>月別推移</h3>
+    <canvas id="monthlyChart"></canvas>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+var ICONS = {'食事':'🍙','カフェ':'☕','コンビニ':'🏪','交通':'🚃','買い物':'🛒','娯楽':'🎮'};
+var selectedCat = null;
+var currentMonth = new Date().toISOString().slice(0, 7);
+var monthlyChart = null;
+
+// --- API URL管理（localStorageに保存） ---
+function getApiUrl() {
+  return localStorage.getItem('tsumori_api_url') || '';
+}
+function saveApiUrl() {
+  var url = document.getElementById('apiUrlInput').value.trim();
+  if (!url) return;
+  // 末尾のスラッシュを除去
+  url = url.replace(/\/+$/, '');
+  localStorage.setItem('tsumori_api_url', url);
+  document.getElementById('setupOverlay').style.display = 'none';
+  loadSummary();
+}
+function checkSetup() {
+  if (!getApiUrl()) {
+    document.getElementById('setupOverlay').style.display = 'flex';
+  }
+}
+
+// --- API通信 ---
+function apiGet(action, params) {
+  var url = getApiUrl() + '?action=' + action;
+  for (var k in params) {
+    url += '&' + k + '=' + encodeURIComponent(params[k]);
+  }
+  return fetch(url).then(function(r) { return r.json(); });
+}
+
+function apiPost(data) {
+  return fetch(getApiUrl(), {
+    method: 'POST',
+    headers: {'Content-Type': 'text/plain'},
+    body: JSON.stringify(data)
+  }).then(function(r) { return r.json(); });
+}
+
+// --- タブ ---
+document.querySelectorAll('.tab').forEach(function(tab) {
+  tab.addEventListener('click', function() {
+    document.querySelectorAll('.tab').forEach(function(t) { t.classList.remove('active'); });
+    document.querySelectorAll('.page').forEach(function(p) { p.classList.remove('active'); });
+    tab.classList.add('active');
+    document.getElementById(tab.dataset.page).classList.add('active');
+    if (tab.dataset.page === 'history') loadHistory();
+    if (tab.dataset.page === 'stats') loadStats();
+  });
+});
+
+// --- カテゴリ ---
+document.querySelectorAll('.cat-btn').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    document.querySelectorAll('.cat-btn').forEach(function(b) { b.classList.remove('selected'); });
+    btn.classList.add('selected');
+    selectedCat = btn.dataset.cat;
+    updateSaveBtn();
+  });
+});
+
+// --- クイック金額 ---
+document.querySelectorAll('.quick-btn').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    var input = document.getElementById('amountInput');
+    input.value = parseInt(input.value || 0) + parseInt(btn.dataset.amount);
+    updateSaveBtn();
+  });
+});
+
+document.getElementById('amountInput').addEventListener('input', updateSaveBtn);
+
+function updateSaveBtn() {
+  var amount = parseInt(document.getElementById('amountInput').value || 0);
+  document.getElementById('saveBtn').disabled = !selectedCat || amount <= 0;
+}
+
+// --- 保存 ---
+document.getElementById('saveBtn').addEventListener('click', function() {
+  var amount = parseInt(document.getElementById('amountInput').value);
+  var memo = document.getElementById('memoInput').value;
+  var btn = document.getElementById('saveBtn');
+  btn.disabled = true;
+  btn.textContent = '保存中...';
+
+  apiPost({ action: 'save', amount: amount, category: selectedCat, memo: memo })
+    .then(function() {
+      showToast('+¥' + amount.toLocaleString() + ' 貯金しました!');
+      document.getElementById('amountInput').value = '';
+      document.getElementById('memoInput').value = '';
+      document.querySelectorAll('.cat-btn').forEach(function(b) { b.classList.remove('selected'); });
+      selectedCat = null;
+      btn.textContent = '貯金する';
+      updateSaveBtn();
+      loadSummary();
+    })
+    .catch(function(err) {
+      showToast('エラー: ' + err.message);
+      btn.textContent = '貯金する';
+      updateSaveBtn();
+    });
+});
+
+// --- トースト ---
+function showToast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(function() { t.classList.remove('show'); }, 1500);
+}
+
+// --- HTMLエスケープ ---
+function escapeHtml(str) {
+  var div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// --- 日時フォーマット ---
+function formatDate(dt) {
+  var parts = dt.split(' ');
+  var d = parts[0].split('-');
+  var t = parts[1] ? parts[1].split(':') : ['0','00'];
+  return parseInt(d[1]) + '/' + parseInt(d[2]) + ' ' + t[0] + ':' + t[1];
+}
+
+function monthLabel(ym) {
+  var d = new Date(ym + '-01');
+  return d.getFullYear() + '年' + (d.getMonth() + 1) + '月';
+}
+
+// --- サマリー ---
+function loadSummary() {
+  if (!getApiUrl()) return;
+  apiGet('summary', { month: currentMonth })
+    .then(function(data) {
+      document.getElementById('headerTotal').textContent = data.current_total.toLocaleString();
+      document.getElementById('headerMonth').textContent = monthLabel(currentMonth);
+      var pct = Math.min(100, (data.current_total / 50000) * 100);
+      document.getElementById('goalFill').style.width = pct + '%';
+    })
+    .catch(function(err) { console.error('サマリー取得エラー:', err); });
+}
+
+// --- 履歴 ---
+function loadHistory() {
+  document.getElementById('historyMonth').textContent = monthLabel(currentMonth);
+  var list = document.getElementById('historyList');
+  list.innerHTML = '<div class="loading">読み込み中</div>';
+
+  apiGet('history', { month: currentMonth })
+    .then(function(items) {
+      if (!items || items.length === 0) {
+        list.innerHTML = '<div class="empty-state">まだ記録がありません</div>';
+        return;
+      }
+      list.innerHTML = items.map(function(item) {
+        return '<div class="history-item">' +
+          '<span class="history-icon">' + (ICONS[item.category] || '💰') + '</span>' +
+          '<div class="history-detail">' +
+            '<div class="cat">' + escapeHtml(item.category) + '</div>' +
+            '<div class="meta">' + (item.memo ? escapeHtml(item.memo) + ' · ' : '') + formatDate(item.created_at) + '</div>' +
+          '</div>' +
+          '<span class="history-amount">+¥' + item.amount.toLocaleString() + '</span>' +
+          '<button class="history-delete" onclick="deleteItem(\'' + item.id + '\')">×</button>' +
+        '</div>';
+      }).join('');
+    })
+    .catch(function(err) {
+      list.innerHTML = '<div class="empty-state">読み込みエラー</div>';
+    });
+}
+
+// --- 削除 ---
+function deleteItem(id) {
+  if (!confirm('この記録を削除しますか？')) return;
+  apiPost({ action: 'delete', id: id })
+    .then(function() {
+      showToast('削除しました');
+      loadHistory();
+      loadSummary();
+    })
+    .catch(function(err) { showToast('削除エラー'); });
+}
+
+// --- 統計 ---
+function loadStats() {
+  document.getElementById('statsMonth').textContent = monthLabel(currentMonth);
+
+  apiGet('summary', { month: currentMonth })
+    .then(function(data) {
+      var catDiv = document.getElementById('catStats');
+      if (!data.by_category || data.by_category.length === 0) {
+        catDiv.innerHTML = '<div class="empty-state">データなし</div>';
+      } else {
+        catDiv.innerHTML = data.by_category.map(function(c) {
+          return '<div class="cat-stat-row">' +
+            '<span>' + (ICONS[c.category] || '💰') + ' ' + escapeHtml(c.category) + '（' + c.count + '回）</span>' +
+            '<span class="cat-stat-amount">¥' + c.total.toLocaleString() + '</span>' +
+          '</div>';
+        }).join('');
+      }
+
+      if (monthlyChart) monthlyChart.destroy();
+      var labels = data.monthly.map(function(m) { return parseInt(m.month.split('-')[1]) + '月'; });
+      var values = data.monthly.map(function(m) { return m.total; });
+
+      monthlyChart = new Chart(document.getElementById('monthlyChart'), {
+        type: 'bar',
+        data: {
+          labels: labels,
+          datasets: [{ data: values, backgroundColor: '#34c759', borderRadius: 6 }]
+        },
+        options: {
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, ticks: { callback: function(v) { return '¥' + v.toLocaleString(); } } }
+          }
+        }
+      });
+    })
+    .catch(function(err) { console.error('統計取得エラー:', err); });
+}
+
+// --- 月ナビ ---
+function shiftMonth(delta) {
+  var d = new Date(currentMonth + '-01');
+  d.setMonth(d.getMonth() + delta);
+  currentMonth = d.toISOString().slice(0, 7);
+  loadSummary();
+}
+document.getElementById('prevMonth').addEventListener('click', function() { shiftMonth(-1); loadHistory(); });
+document.getElementById('nextMonth').addEventListener('click', function() { shiftMonth(1); loadHistory(); });
+document.getElementById('prevMonthStats').addEventListener('click', function() { shiftMonth(-1); loadStats(); });
+document.getElementById('nextMonthStats').addEventListener('click', function() { shiftMonth(1); loadStats(); });
+
+// --- 初期化 ---
+checkSetup();
+loadSummary();
+</script>
+</body>
+</html>
