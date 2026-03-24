@@ -441,21 +441,15 @@ function checkSetup() {
   }
 }
 
-// --- API通信 ---
-function apiGet(action, params) {
+// --- API通信（全てGETで統一 — GAS CORS/リダイレクト問題回避） ---
+function apiCall(action, params) {
   var url = getApiUrl() + '?action=' + action;
-  for (var k in params) {
-    url += '&' + k + '=' + encodeURIComponent(params[k]);
+  if (params) {
+    for (var k in params) {
+      url += '&' + k + '=' + encodeURIComponent(params[k]);
+    }
   }
   return fetch(url).then(function(r) { return r.json(); });
-}
-
-function apiPost(data) {
-  return fetch(getApiUrl(), {
-    method: 'POST',
-    headers: {'Content-Type': 'text/plain'},
-    body: JSON.stringify(data)
-  }).then(function(r) { return r.json(); });
 }
 
 // --- タブ ---
@@ -504,7 +498,7 @@ document.getElementById('saveBtn').addEventListener('click', function() {
   btn.disabled = true;
   btn.textContent = '保存中...';
 
-  apiPost({ action: 'save', amount: amount, category: selectedCat, memo: memo })
+  apiCall('save', { amount: amount, category: selectedCat, memo: memo })
     .then(function() {
       showToast('+¥' + amount.toLocaleString() + ' 貯金しました!');
       document.getElementById('amountInput').value = '';
@@ -553,7 +547,7 @@ function monthLabel(ym) {
 // --- サマリー ---
 function loadSummary() {
   if (!getApiUrl()) return;
-  apiGet('summary', { month: currentMonth })
+  apiCall('summary', { month: currentMonth })
     .then(function(data) {
       document.getElementById('headerTotal').textContent = data.current_total.toLocaleString();
       document.getElementById('headerMonth').textContent = monthLabel(currentMonth);
@@ -569,7 +563,7 @@ function loadHistory() {
   var list = document.getElementById('historyList');
   list.innerHTML = '<div class="loading">読み込み中</div>';
 
-  apiGet('history', { month: currentMonth })
+  apiCall('history', { month: currentMonth })
     .then(function(items) {
       if (!items || items.length === 0) {
         list.innerHTML = '<div class="empty-state">まだ記録がありません</div>';
@@ -595,7 +589,7 @@ function loadHistory() {
 // --- 削除 ---
 function deleteItem(id) {
   if (!confirm('この記録を削除しますか？')) return;
-  apiPost({ action: 'delete', id: id })
+  apiCall('delete', { id: id })
     .then(function() {
       showToast('削除しました');
       loadHistory();
@@ -608,7 +602,7 @@ function deleteItem(id) {
 function loadStats() {
   document.getElementById('statsMonth').textContent = monthLabel(currentMonth);
 
-  apiGet('summary', { month: currentMonth })
+  apiCall('summary', { month: currentMonth })
     .then(function(data) {
       var catDiv = document.getElementById('catStats');
       if (!data.by_category || data.by_category.length === 0) {
